@@ -16,6 +16,7 @@ import {
   ASSESSMENT_SYSTEM_PROMPT,
   ASSESS_TOOL,
 } from "./assessment";
+import { createPipelineTrace, maskDocumentText } from "./tracing";
 
 export type PipelineInput = {
   application: {
@@ -33,6 +34,7 @@ export type PipelineInput = {
 };
 
 export type PipelineTrace = {
+  traceId?: string;
   application: {
     applicantName: string;
     amountRequested: number;
@@ -86,10 +88,29 @@ export function computeConfigFingerprint(): string {
  */
 export async function runPipeline(input: PipelineInput): Promise<PipelineTrace> {
   const totalStart = Date.now();
+  const configFingerprint = computeConfigFingerprint();
+
+  // Initialize fail-safe Langfuse tracer with PII protection
+  const tracer = createPipelineTrace({
+    applicantName: input.application.applicantName,
+    amountRequested: input.application.amountRequested,
+    tenureMonths: input.application.tenureMonths,
+    purpose: input.application.purpose,
+    configFingerprint,
+  });
+
   let extracted: ExtractedFields;
   let extractionMs = 0;
 
   // 1. Extraction (or use profileOverride if provided for isolated testing)
+  const extractSpan = tracer.startSpan("extraction", {
+    documentsCount: input.documents?.length || 0,
+    maskedDocuments: input.documents?.map((d) =>
+      maskDocumentText(d.fileName, d.rawText)
+    ),
+    isOverride: Boolean(input.profileOverride),
+  });
+
   if (input.profileOverride) {
     extracted = {
       monthlyIncome: input.profileOverride.monthlyIncome ?? null,
@@ -106,14 +127,32 @@ export async function runPipeline(input: PipelineInput): Promise<PipelineTrace> 
     extracted = await extractProfile(input.documents ?? []);
     extractionMs = Date.now() - extractStart;
   }
+  tracer.endSpan(extractSpan, extracted, { extractionMs });
 
   // 2. Policy Retrieval (RAG)
-  const retrievalStart = Date.now();
   const query = buildRetrievalQuery(input.application, extracted);
+  const retrievalSpan = tracer.startSpan("retrieval", { query });
+  const retrievalStart = Date.now();
   const retrievedChunks: RetrievedChunk[] = await retrievePolicy(query, 4);
   const retrievalMs = Date.now() - retrievalStart;
+  tracer.endSpan(
+    retrievalSpan,
+    {
+      count: retrievedChunks.length,
+      chunks: retrievedChunks.map((c) => ({ id: c.id, title: c.title })),
+    },
+    { retrievalMs }
+  );
 
   // 3. Assessment
+  const assessSpan = tracer.startSpan("assessment", {
+    application: {
+      amountRequested: input.application.amountRequested,
+      tenureMonths: input.application.tenureMonths,
+      purpose: input.application.purpose,
+    },
+    extracted,
+  });
   const assessStart = Date.now();
   const assessment = await assess(
     input.application,
@@ -124,7 +163,31 @@ export async function runPipeline(input: PipelineInput): Promise<PipelineTrace> 
   const assessmentMs = Date.now() - assessStart;
   const totalMs = Date.now() - totalStart;
 
+  tracer.endSpan(
+    assessSpan,
+    {
+      recommendation: assessment.recommendation,
+      confidence: assessment.confidence,
+      findingsCount: assessment.findings.length,
+      modelUsed: assessment.modelUsed,
+    },
+    { assessmentMs }
+  );
+
+  await tracer.finalize(
+    {
+      recommendation: assessment.recommendation,
+      confidence: assessment.confidence,
+      reasoning: assessment.reasoning,
+      findingsCount: assessment.findings.length,
+      citedPolicyIds: assessment.citedPolicyIds,
+      tokenUsage: assessment.tokenUsage,
+    },
+    totalMs
+  );
+
   return {
+    traceId: tracer.traceId,
     application: input.application,
     extracted,
     retrievalQuery: query,
@@ -142,6 +205,6 @@ export async function runPipeline(input: PipelineInput): Promise<PipelineTrace> 
       totalMs,
     },
     tokenUsage: assessment.tokenUsage ?? null,
-    configFingerprint: computeConfigFingerprint(),
+    configFingerprint,
   };
 }

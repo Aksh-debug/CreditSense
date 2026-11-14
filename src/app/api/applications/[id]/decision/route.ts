@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { currentUser } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
+import { recordHumanAgreement } from "@/lib/tracing";
 
 const schema = z.object({
   outcome: z.enum(["APPROVED", "DECLINED"]),
@@ -47,6 +48,15 @@ export async function POST(
       decidedById: user.id,
       agreedWithAi,
     },
+  });
+
+  // Record human agreement score in Langfuse (fail-safe)
+  await recordHumanAgreement({
+    applicationId: params.id,
+    agreedWithAi,
+    humanOutcome: parsed.data.outcome,
+    aiRecommendation: app.assessment.recommendation,
+    note: parsed.data.note,
   });
 
   await prisma.loanApplication.update({

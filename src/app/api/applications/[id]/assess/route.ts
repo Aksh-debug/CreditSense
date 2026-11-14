@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { currentUser } from "@/lib/auth";
 import { assess } from "@/lib/assessment";
 import { logAudit } from "@/lib/audit";
+import { createPipelineTrace } from "@/lib/tracing";
+import { computeConfigFingerprint } from "@/lib/pipeline";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +18,7 @@ export async function POST(
 
   const app = await prisma.loanApplication.findUnique({
     where: { id: params.id },
-    include: { extracted: true },
+    include: { extracted: true, documents: true },
   });
   if (!app) return new Response("Not found", { status: 404 });
   if (!app.extracted) {
@@ -33,6 +35,17 @@ export async function POST(
     notes: "",
   };
 
+  const tracer = createPipelineTrace({
+    traceId: app.id,
+    applicationId: app.id,
+    applicantName: app.applicantName,
+    amountRequested: app.amountRequested,
+    tenureMonths: app.tenureMonths,
+    purpose: app.purpose,
+    configFingerprint: computeConfigFingerprint(),
+  });
+
+  const startTime = Date.now();
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
@@ -40,6 +53,14 @@ export async function POST(
         controller.enqueue(
           encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
         );
+
+      const assessSpan = tracer.startSpan("assessment", {
+        applicationId: app.id,
+        amountRequested: app.amountRequested,
+        tenureMonths: app.tenureMonths,
+        purpose: app.purpose,
+        extracted: profile,
+      });
 
       try {
         const result = await assess(
@@ -51,6 +72,25 @@ export async function POST(
           },
           profile,
           (delta) => send("token", { delta })
+        );
+
+        tracer.endSpan(assessSpan, {
+          recommendation: result.recommendation,
+          confidence: result.confidence,
+          findingsCount: result.findings.length,
+          modelUsed: result.modelUsed,
+        });
+
+        await tracer.finalize(
+          {
+            recommendation: result.recommendation,
+            confidence: result.confidence,
+            reasoning: result.reasoning,
+            findingsCount: result.findings.length,
+            citedPolicyIds: result.citedPolicyIds,
+            tokenUsage: result.tokenUsage,
+          },
+          Date.now() - startTime
         );
 
         // Persist the assessment (idempotent on re-run).
