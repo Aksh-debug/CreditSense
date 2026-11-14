@@ -9,7 +9,7 @@ if (!process.env.GROQ_API_KEY) {
 }
 
 export const groq = new OpenAI({
-  apiKey: process.env.GROQ_API_KEY ?? "",
+  apiKey: process.env.GROQ_API_KEY || "missing-groq-api-key",
   baseURL: "https://api.groq.com/openai/v1",
 });
 

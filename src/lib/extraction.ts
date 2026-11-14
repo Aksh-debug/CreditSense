@@ -13,7 +13,12 @@ export type ExtractedFields = {
   notes: string;
 };
 
-const EXTRACTION_TOOL = {
+export const EXTRACTION_SYSTEM_PROMPT =
+  "You are a meticulous loan underwriting assistant. Extract the applicant's " +
+  "financial profile from the documents the user provides. Only record values " +
+  "that are actually supported by the text. Omit fields where a value is absent.";
+
+export const EXTRACTION_TOOL = {
   type: "function" as const,
   function: {
     name: "record_profile",
@@ -70,10 +75,7 @@ export async function extractProfile(
     messages: [
       {
         role: "system",
-        content:
-          "You are a meticulous loan underwriting assistant. Extract the applicant's " +
-          "financial profile from the documents the user provides. Only record values " +
-          "that are actually supported by the text. Omit fields where a value is absent.",
+        content: EXTRACTION_SYSTEM_PROMPT,
       },
       {
         role: "user",

@@ -9,16 +9,32 @@ export type Finding = {
   policyRef: string | null;
 };
 
+export type TokenUsage = {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+};
+
 export type AssessmentResult = {
   recommendation: "APPROVE" | "REVIEW" | "DECLINE";
   confidence: number;
   reasoning: string;
   findings: Finding[];
   citedPolicyIds: string[];
+  retrievedChunks: RetrievedChunk[];
   modelUsed: string;
+  tokenUsage?: TokenUsage | null;
 };
 
-const ASSESS_TOOL = {
+export const ASSESSMENT_SYSTEM_PROMPT =
+  "You are CreditSense, a senior loan underwriter. Assess the application strictly " +
+  "against the retrieved credit policy. First think step by step in prose: walk through " +
+  "FOIR/DTI, income stability, banking conduct, and policy eligibility, citing policy by " +
+  "its title when a rule drives a finding. Be conservative — flag REVIEW when data is " +
+  "missing rather than assuming. You never make the final decision; you advise a human. " +
+  "When your reasoning is complete, call record_assessment with your conclusion.";
+
+export const ASSESS_TOOL = {
   type: "function" as const,
   function: {
     name: "record_assessment",
@@ -55,6 +71,21 @@ const ASSESS_TOOL = {
     },
   },
 };
+
+export function buildRetrievalQuery(
+  app: {
+    purpose: string;
+    amountRequested: number;
+    tenureMonths: number;
+  },
+  profile: ExtractedFields
+): string {
+  return (
+    `${app.purpose} loan of ${app.amountRequested} over ${app.tenureMonths} months; ` +
+    `income ${profile.monthlyIncome}, obligations ${profile.monthlyObligations}, ` +
+    `credit score ${profile.creditScore}, bounced payments ${profile.bouncedPayments}`
+  );
+}
 
 function buildContext(
   app: {
@@ -99,23 +130,14 @@ export async function assess(
     purpose: string;
   },
   profile: ExtractedFields,
-  onText: (delta: string) => void
+  onText: (delta: string) => void,
+  policyChunks?: RetrievedChunk[]
 ): Promise<AssessmentResult> {
-  // 1. Retrieve relevant policy chunks via RAG.
-  const query =
-    `${app.purpose} loan of ${app.amountRequested} over ${app.tenureMonths} months; ` +
-    `income ${profile.monthlyIncome}, obligations ${profile.monthlyObligations}, ` +
-    `credit score ${profile.creditScore}, bounced payments ${profile.bouncedPayments}`;
-  const policy = await retrievePolicy(query, 4);
+  // 1. Retrieve relevant policy chunks via RAG if not passed in.
+  const query = buildRetrievalQuery(app, profile);
+  const policy = policyChunks ?? (await retrievePolicy(query, 4));
 
-  const systemPrompt =
-    "You are CreditSense, a senior loan underwriter. Assess the application strictly " +
-    "against the retrieved credit policy. First think step by step in prose: walk through " +
-    "FOIR/DTI, income stability, banking conduct, and policy eligibility, citing policy by " +
-    "its title when a rule drives a finding. Be conservative — flag REVIEW when data is " +
-    "missing rather than assuming. You never make the final decision; you advise a human. " +
-    "When your reasoning is complete, call record_assessment with your conclusion.";
-
+  const systemPrompt = ASSESSMENT_SYSTEM_PROMPT;
   const context = buildContext(app, profile, policy);
 
   // 2. Stream the reasoning narrative.
@@ -137,23 +159,33 @@ export async function assess(
   let reasoning = "";
   let toolCallId = "";
   let toolArguments = "";
+  let tokenUsage: TokenUsage | null = null;
 
   for await (const chunk of stream) {
     const delta = chunk.choices[0]?.delta;
-    if (!delta) continue;
+    if (delta) {
+      // Stream text reasoning to the UI.
+      if (delta.content) {
+        reasoning += delta.content;
+        onText(delta.content);
+      }
 
-    // Stream text reasoning to the UI.
-    if (delta.content) {
-      reasoning += delta.content;
-      onText(delta.content);
+      // Accumulate tool call arguments across chunks.
+      if (delta.tool_calls) {
+        for (const tc of delta.tool_calls) {
+          if (tc.id) toolCallId = tc.id;
+          if (tc.function?.arguments) toolArguments += tc.function.arguments;
+        }
+      }
     }
 
-    // Accumulate tool call arguments across chunks.
-    if (delta.tool_calls) {
-      for (const tc of delta.tool_calls) {
-        if (tc.id) toolCallId = tc.id;
-        if (tc.function?.arguments) toolArguments += tc.function.arguments;
-      }
+    const chunkUsage = (chunk as unknown as { usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number } }).usage;
+    if (chunkUsage) {
+      tokenUsage = {
+        promptTokens: chunkUsage.prompt_tokens,
+        completionTokens: chunkUsage.completion_tokens,
+        totalTokens: chunkUsage.total_tokens,
+      };
     }
   }
 
@@ -177,6 +209,14 @@ export async function assess(
     const forcedCall = forced.choices[0]?.message?.tool_calls?.[0] as { id: string; function: { arguments: string } } | undefined;
     toolArguments = forcedCall?.function?.arguments ?? "";
     toolCallId = forcedCall?.id ?? "";
+
+    if (forced.usage) {
+      tokenUsage = {
+        promptTokens: forced.usage.prompt_tokens,
+        completionTokens: forced.usage.completion_tokens,
+        totalTokens: forced.usage.total_tokens,
+      };
+    }
   }
 
   if (!toolArguments) {
@@ -203,6 +243,8 @@ export async function assess(
     reasoning: reasoning.trim(),
     findings: out.findings ?? [],
     citedPolicyIds: policy.map((p) => p.id),
+    retrievedChunks: policy,
     modelUsed: MODEL,
+    tokenUsage,
   };
 }
