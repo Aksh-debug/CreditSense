@@ -4,8 +4,10 @@ import { retrievePolicy } from "@/lib/rag";
 import { assess } from "@/lib/assessment";
 import { MODEL } from "@/lib/anthropic";
 
+export const dynamic = "force-dynamic";
+
 function isAuthorized(req: Request): boolean {
-  const expectedKey = process.env.CREDITBENCH_API_KEY;
+  const expectedKey = process.env.EVAL_API_KEY || process.env.CREDITBENCH_API_KEY;
   if (!expectedKey) return false;
 
   const apiKey =
