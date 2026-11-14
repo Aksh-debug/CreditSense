@@ -3,6 +3,8 @@ import { z } from "zod";
 import { runPipeline } from "@/lib/pipeline";
 import { isEvalAuthorized } from "@/lib/eval-auth";
 
+export const dynamic = "force-dynamic";
+
 const documentSchema = z.object({
   type: z.enum(["BANK_STATEMENT", "PAYSLIP", "KYC_ID", "ITR", "OTHER"]),
   fileName: z.string().min(1),

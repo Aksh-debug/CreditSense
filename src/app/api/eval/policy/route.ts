@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isEvalAuthorized } from "@/lib/eval-auth";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: Request) {
   // If EVAL_API_KEY is not set on the server, return 404
   if (!process.env.EVAL_API_KEY) {
