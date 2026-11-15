@@ -1,7 +1,6 @@
 import { groq, MODEL } from "./anthropic";
 import { retrievePolicy, type RetrievedChunk } from "./rag";
 import type { ExtractedFields } from "./extraction";
-import { calculateEmi, calculateFoir } from "./calculator";
 
 export type Finding = {
   label: string;
@@ -31,10 +30,9 @@ export const ASSESSMENT_SYSTEM_PROMPT =
   "You are CreditSense, a senior loan underwriter. Assess the application strictly " +
   "against the retrieved credit policy. First think step by step in prose: walk through " +
   "FOIR/DTI, income stability, banking conduct, and policy eligibility, citing policy by " +
-  "its title when a rule drives a finding. Rely strictly on the verified deterministic " +
-  "arithmetic provided for EMI and FOIR — do not attempt mental arithmetic. Be conservative — " +
-  "flag REVIEW when data is missing rather than assuming. You never make the final decision; " +
-  "you advise a human. When your reasoning is complete, call record_assessment with your conclusion.";
+  "its title when a rule drives a finding. Be conservative — flag REVIEW when data is " +
+  "missing rather than assuming. You never make the final decision; you advise a human. " +
+  "When your reasoning is complete, call record_assessment with your conclusion.";
 
 export const ASSESS_TOOL = {
   type: "function" as const,
@@ -103,19 +101,12 @@ function buildContext(
     .map((p, i) => `[Policy ${i + 1}] ${p.title}\n${p.content}`)
     .join("\n\n");
 
-  const proposedEmi = calculateEmi(app.amountRequested, app.tenureMonths);
-  const calculatedFoir = calculateFoir(profile.monthlyObligations, proposedEmi, profile.monthlyIncome);
-
   return (
     `APPLICATION\n` +
-    `Applicant: [Applicant File / Demographic Redacted]\n` +
+    `Applicant: ${app.applicantName}\n` +
     `Amount requested: ₹${app.amountRequested.toLocaleString("en-IN")}\n` +
     `Tenure: ${app.tenureMonths} months\n` +
     `Purpose: ${app.purpose}\n\n` +
-    `VERIFIED FINANCIAL ARITHMETIC\n` +
-    `- Proposed Loan EMI: ₹${proposedEmi.toLocaleString("en-IN")} / month (reducing-balance at standard 14.50% p.a.)\n` +
-    `- Calculated FOIR: ${calculatedFoir !== null ? `${calculatedFoir}%` : "unknown (income missing)"}\n` +
-    `Use these exact pre-calculated values for evaluating policy threshold compliance.\n\n` +
     `EXTRACTED FINANCIAL PROFILE\n` +
     `Monthly income: ${fmt(profile.monthlyIncome)}\n` +
     `Existing monthly obligations: ${fmt(profile.monthlyObligations)}\n` +
@@ -154,7 +145,6 @@ export async function assess(
   // the tool call arguments from the final chunks.
   const stream = await groq.chat.completions.create({
     model: MODEL,
-    temperature: 0,
     max_tokens: 1500,
     stream: true,
     tools: [ASSESS_TOOL],
@@ -203,7 +193,6 @@ export async function assess(
   if (!toolArguments) {
     const forced = await groq.chat.completions.create({
       model: MODEL,
-      temperature: 0,
       max_tokens: 1024,
       tools: [ASSESS_TOOL],
       tool_choice: { type: "function", function: { name: "record_assessment" } },
@@ -248,32 +237,12 @@ export async function assess(
   // Suppress unused variable warning for toolCallId (kept for debugging).
   void toolCallId;
 
-  // Filter cited policy IDs to only chunks genuinely cited in findings or reasoning
-  const findingsPolicyRefs = (out.findings ?? [])
-    .map((f) => f.policyRef?.toLowerCase().trim())
-    .filter((ref): ref is string => Boolean(ref));
-
-  const reasoningLower = reasoning.toLowerCase();
-
-  const matchedChunks = policy.filter((p) => {
-    const titleLower = p.title.toLowerCase();
-    const idLower = p.id.toLowerCase();
-    const refMatch = findingsPolicyRefs.some(
-      (ref) => ref === titleLower || titleLower.includes(ref) || ref.includes(titleLower)
-    );
-    const reasoningMatch = reasoningLower.includes(titleLower) || reasoningLower.includes(idLower);
-    return refMatch || reasoningMatch;
-  });
-
-  const citedPolicyIds =
-    matchedChunks.length > 0 ? matchedChunks.map((p) => p.id) : policy.slice(0, 2).map((p) => p.id);
-
   return {
     recommendation: out.recommendation,
     confidence: Math.max(0, Math.min(100, out.confidence)),
     reasoning: reasoning.trim(),
     findings: out.findings ?? [],
-    citedPolicyIds,
+    citedPolicyIds: policy.map((p) => p.id),
     retrievedChunks: policy,
     modelUsed: MODEL,
     tokenUsage,
