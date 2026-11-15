@@ -40,8 +40,7 @@ jobs:
       DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/creditsense?schema=public"
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
-      CREDITSENSE_EVAL_SECRET: ${{ secrets.CREDITSENSE_EVAL_SECRET || 'eval-secret-ci' }}
-      EVAL_SECRET: ${{ secrets.CREDITSENSE_EVAL_SECRET || 'eval-secret-ci' }}
+      EVAL_API_KEY: ${{ secrets.EVAL_API_KEY }}
       CREDITSENSE_BASE_URL: "http://localhost:3000"
       CREDITSENSE_CACHE_DIR: "${{ github.workspace }}/.cache/creditbench"
 
@@ -57,7 +56,6 @@ jobs:
           repository: ${{ github.repository_owner }}/CreditBench
           ref: v1.0.0
           path: creditbench
-        continue-on-error: true # Falls back to local workspace if repo not yet published
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -76,6 +74,10 @@ jobs:
           npx prisma db push --skip-generate
           npx prisma generate
 
+      - name: Seed expanded policy corpus
+        working-directory: creditsense
+        run: npm run db:seed:expanded
+
       - name: Build CreditSense
         working-directory: creditsense
         run: npm run build
@@ -86,7 +88,7 @@ jobs:
           npm run start &
           echo "Waiting for CreditSense to be ready on port 3000..."
           for i in {1..30}; do
-            if curl -s http://localhost:3000/api/eval/policy -H "Authorization: Bearer eval-secret-ci" > /dev/null; then
+            if curl -s http://localhost:3000/api/eval/policy -H "x-api-key: ${{ secrets.EVAL_API_KEY }}" > /dev/null; then
               echo "CreditSense server is ready!"
               exit 0
             fi
@@ -135,7 +137,8 @@ jobs:
         run: |
           .venv/bin/creditbench run golden \
             --cases ${{ steps.scope.outputs.cases }} \
-            --run-id candidate-pr
+            --run-id candidate-pr \
+            --yes
 
       - name: Run Red-Teaming Injection Suite
         working-directory: creditbench
@@ -148,7 +151,7 @@ jobs:
         id: compare
         working-directory: creditbench
         run: |
-          .venv/bin/creditbench compare v1-baseline candidate-pr \
+          .venv/bin/creditbench compare baselines/v1-baseline candidate-pr \
             --output-md comparison.md
           cat comparison.md
 
@@ -157,7 +160,7 @@ jobs:
         run: |
           .venv/bin/creditbench gate \
             --run candidate-pr \
-            --baseline v1-baseline \
+            --baseline baselines/v1-baseline \
             --config configs/gates/v1.yaml
 
       - name: Post PR Comparison Comment
