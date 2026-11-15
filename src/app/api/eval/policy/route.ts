@@ -1,3 +1,4 @@
+import { execSync } from "child_process";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isEvalAuthorized } from "@/lib/eval-auth";
@@ -26,7 +27,16 @@ export async function GET(req: Request) {
       },
     });
 
-    return NextResponse.json({ chunks });
+    let gitSha = process.env.GIT_SHA || "";
+    if (!gitSha) {
+      try {
+        gitSha = execSync("git rev-parse HEAD", { encoding: "utf8" }).trim();
+      } catch {
+        gitSha = "unknown";
+      }
+    }
+
+    return NextResponse.json({ chunks, gitSha });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to load policy chunks";
     return NextResponse.json({ error: message }, { status: 500 });
