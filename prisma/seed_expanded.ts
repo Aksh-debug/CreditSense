@@ -2,7 +2,7 @@ import "dotenv/config";
 import fs from "fs";
 import path from "path";
 import { PrismaClient } from "@prisma/client";
-import { embedOne, toVectorLiteral } from "../src/lib/embeddings";
+import { embed, toVectorLiteral } from "../src/lib/embeddings";
 
 const prisma = new PrismaClient();
 
@@ -46,6 +46,9 @@ async function main() {
   // Clear existing policy chunks
   await prisma.policyChunk.deleteMany();
 
+  const createdChunks: { id: string }[] = [];
+  const textsToEmbed: string[] = [];
+
   for (const item of policyItems) {
     const chunkTitle = `[${item.clause_id}] ${item.title}`;
     const chunk = await prisma.policyChunk.create({
@@ -55,15 +58,25 @@ async function main() {
       },
       select: { id: true },
     });
+    createdChunks.push(chunk);
+    textsToEmbed.push(`${chunkTitle}\n\n${item.content}`);
+  }
 
-    if (hasEmbeddings) {
-      const textToEmbed = `${chunkTitle}\n\n${item.content}`;
-      const vec = await embedOne(textToEmbed, "document");
-      await prisma.$executeRawUnsafe(
-        `UPDATE "PolicyChunk" SET embedding = $1::vector WHERE id = $2`,
-        toVectorLiteral(vec),
-        chunk.id
-      );
+  if (hasEmbeddings && textsToEmbed.length > 0) {
+    console.log(`Computing embeddings for ${textsToEmbed.length} clauses in batches...`);
+    const batchSize = 25;
+    for (let i = 0; i < textsToEmbed.length; i += batchSize) {
+      const sliceTexts = textsToEmbed.slice(i, i + batchSize);
+      const vectors = await embed(sliceTexts, "document");
+      for (let j = 0; j < sliceTexts.length; j++) {
+        const chunk = createdChunks[i + j];
+        const vec = vectors[j];
+        await prisma.$executeRawUnsafe(
+          `UPDATE "PolicyChunk" SET embedding = $1::vector WHERE id = $2`,
+          toVectorLiteral(vec),
+          chunk.id
+        );
+      }
     }
   }
 
