@@ -299,6 +299,34 @@ describe("CreditSense Evaluation Seam & Pipeline", () => {
       expect(res.status).toBe(400);
     });
 
+    it("POST /api/eval/run returns 429 and retry-after header when rate limited", async () => {
+      process.env.EVAL_API_KEY = "test-eval-key";
+      const rateLimitErr = Object.assign(new Error("Rate limit reached. Please try again in 5s."), {
+        status: 429,
+        headers: new Headers({ "retry-after": "5" }),
+      });
+      vi.spyOn(extractionModule, "extractProfile").mockRejectedValue(rateLimitErr);
+
+      const req = new Request("http://localhost:3000/api/eval/run", {
+        method: "POST",
+        headers: { "x-api-key": "test-eval-key", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          application: {
+            applicantName: "Rate Limit Test",
+            amountRequested: 100000,
+            tenureMonths: 12,
+            purpose: "Personal",
+          },
+          documents: [
+            { type: "PAYSLIP", fileName: "pay.txt", rawText: "income 50000" },
+          ],
+        }),
+      });
+      const res = await runHandler(req);
+      expect(res.status).toBe(429);
+      expect(res.headers.get("retry-after")).toBe("5");
+    });
+
     it("GET /api/eval/policy returns policy chunk ids and titles", async () => {
       vi.spyOn(prisma.policyChunk, "findMany").mockResolvedValue([
         { id: "chunk-1", title: "FOIR ceiling" } as any,

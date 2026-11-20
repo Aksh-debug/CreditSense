@@ -80,6 +80,45 @@ export async function POST(req: Request) {
     } else {
       console.error(`Pipeline run error: ${String(err)}`);
     }
+
+    const isRateLimit =
+      (typeof err === "object" &&
+        err !== null &&
+        "status" in err &&
+        (err as { status: unknown }).status === 429) ||
+      (err instanceof Error && err.message.includes("429"));
+
+    if (isRateLimit) {
+      let retryAfter: string | null = null;
+      if (typeof err === "object" && err !== null && "headers" in err) {
+        const headers = (err as { headers?: unknown }).headers;
+        if (headers instanceof Headers) {
+          retryAfter = headers.get("retry-after");
+        } else if (headers && typeof headers === "object") {
+          const val = (headers as Record<string, unknown>)["retry-after"];
+          if (typeof val === "string" || typeof val === "number") {
+            retryAfter = String(val);
+          }
+        }
+      }
+      if (!retryAfter && err instanceof Error) {
+        const match = err.message.match(/try again in ([0-9.]+)s/i);
+        if (match) {
+          retryAfter = String(Math.ceil(parseFloat(match[1])));
+        }
+      }
+      const responseHeaders: Record<string, string> = {};
+      if (retryAfter) {
+        responseHeaders["Retry-After"] = retryAfter;
+      }
+      const message =
+        err instanceof Error ? err.message : "Rate limit exceeded";
+      return NextResponse.json(
+        { error: message },
+        { status: 429, headers: responseHeaders }
+      );
+    }
+
     const message = err instanceof Error ? err.message : "Pipeline execution failed";
     return NextResponse.json({ error: message }, { status: 500 });
   }
