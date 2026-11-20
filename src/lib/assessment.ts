@@ -58,7 +58,7 @@ export const ASSESS_TOOL = {
               severity: { type: "string", enum: ["low", "medium", "high"] },
               detail: { type: "string" },
               policyRef: {
-                type: "string",
+                type: ["string", "null"],
                 description:
                   "Title of the policy chunk this finding relies on. Omit if none.",
               },
@@ -244,7 +244,12 @@ export async function assess(
     recommendation: out.recommendation,
     confidence: Math.max(0, Math.min(100, out.confidence)),
     reasoning: reasoning.trim(),
-    findings: out.findings ?? [],
+    findings: (out.findings ?? []).map((f) => ({
+      label: f.label,
+      severity: f.severity,
+      detail: f.detail,
+      policyRef: f.policyRef ?? null,
+    })),
     citedPolicyIds: policy.map((p) => p.id),
     retrievedChunks: policy,
     modelUsed: MODEL,

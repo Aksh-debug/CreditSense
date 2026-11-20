@@ -28,25 +28,28 @@ export const EXTRACTION_TOOL = {
     parameters: {
       type: "object",
       properties: {
-        monthlyIncome: { type: "integer", description: "Net monthly income in INR." },
+        monthlyIncome: {
+          type: ["integer", "null"],
+          description: "Net monthly income in INR.",
+        },
         monthlyObligations: {
-          type: "integer",
+          type: ["integer", "null"],
           description: "Total existing monthly EMI / liability outgo in INR.",
         },
         averageBankBalance: {
-          type: "integer",
+          type: ["integer", "null"],
           description: "Average monthly bank balance in INR.",
         },
         bouncedPayments: {
-          type: "integer",
+          type: ["integer", "null"],
           description: "Count of bounced cheques / failed auto-debits seen.",
         },
         employmentType: {
-          type: "string",
-          enum: ["SALARIED", "SELF_EMPLOYED", "OTHER"],
+          type: ["string", "null"],
+          enum: ["SALARIED", "SELF_EMPLOYED", "OTHER", null],
         },
         creditScore: {
-          type: "integer",
+          type: ["integer", "null"],
           description: "Bureau / CIBIL score if present (300-900).",
         },
         notes: {
