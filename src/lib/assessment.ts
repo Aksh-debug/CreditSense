@@ -166,8 +166,8 @@ export async function assess(
       | (typeof chunk.choices[0]["delta"] & { reasoning?: string })
       | undefined;
     if (delta) {
-      // Stream text reasoning to the UI (gpt-oss-120b streams reasoning in delta.reasoning)
-      const textPiece = delta.reasoning || delta.content;
+      // Stream text reasoning to the UI (append reasoning first, then content if both present)
+      const textPiece = `${delta.reasoning ?? ""}${delta.content ?? ""}`;
       if (textPiece) {
         reasoning += textPiece;
         onText(textPiece);

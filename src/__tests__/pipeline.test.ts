@@ -207,6 +207,60 @@ describe("CreditSense Evaluation Seam & Pipeline", () => {
       expect(trace.extracted.creditScore).toBe(800);
       expect(trace.latencies.extractionMs).toBe(0);
     });
+    it("appends reasoning first then content when delta has both", async () => {
+      const mockStream = (async function* () {
+        yield {
+          choices: [
+            {
+              delta: {
+                reasoning: "Reasoning part. ",
+                content: "Content part.",
+                tool_calls: [
+                  {
+                    id: "call-1",
+                    function: {
+                      arguments: JSON.stringify({
+                        recommendation: "APPROVE",
+                        confidence: 90,
+                        findings: [],
+                      }),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        };
+      })();
+
+      const { groq } = await import("@/lib/anthropic");
+      vi.spyOn(groq.chat.completions, "create").mockResolvedValue(mockStream as any);
+
+      const streamedText: string[] = [];
+      const res = await assessmentModule.assess(
+        {
+          applicantName: "Test User",
+          amountRequested: 100000,
+          tenureMonths: 12,
+          purpose: "Personal",
+        },
+        {
+          monthlyIncome: 50000,
+          monthlyObligations: 10000,
+          averageBankBalance: 20000,
+          bouncedPayments: 0,
+          employmentType: "SALARIED",
+          creditScore: 750,
+          notes: "Good profile",
+        },
+        (t) => streamedText.push(t),
+        []
+      );
+
+      expect(res.reasoning).toBe("Reasoning part. Content part.");
+      expect(streamedText.join("")).toBe("Reasoning part. Content part.");
+      expect(res.recommendation).toBe("APPROVE");
+    });
   });
 
   describe("API Route Handlers", () => {
