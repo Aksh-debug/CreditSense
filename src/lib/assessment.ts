@@ -162,12 +162,15 @@ export async function assess(
   let tokenUsage: TokenUsage | null = null;
 
   for await (const chunk of stream) {
-    const delta = chunk.choices[0]?.delta;
+    const delta = chunk.choices[0]?.delta as
+      | (typeof chunk.choices[0]["delta"] & { reasoning?: string })
+      | undefined;
     if (delta) {
-      // Stream text reasoning to the UI.
-      if (delta.content) {
-        reasoning += delta.content;
-        onText(delta.content);
+      // Stream text reasoning to the UI (gpt-oss-120b streams reasoning in delta.reasoning)
+      const textPiece = delta.reasoning || delta.content;
+      if (textPiece) {
+        reasoning += textPiece;
+        onText(textPiece);
       }
 
       // Accumulate tool call arguments across chunks.
