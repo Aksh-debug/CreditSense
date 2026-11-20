@@ -50,7 +50,8 @@ banking conduct, KYC) plus a modern, production-shaped LLM/agent layer.
                       │  decisions · audit_log                                  │
                       └───────────────────────────────────────────────────────┘
 
- Embeddings: Voyage AI (swappable)        LLM: Anthropic Claude (extraction + assessment)
+ Embeddings: Cohere embed-v4.0 (pgvector)   LLM: Groq openai/gpt-oss-120b (extraction + assessment)
+ * Note: Groq retired llama-3.3-70b-versatile on 16 Aug 2026; migrated to openai/gpt-oss-120b.
 ```
 
 The pipeline is a 4-step state machine per application:
