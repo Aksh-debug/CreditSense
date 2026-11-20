@@ -75,6 +75,11 @@ export async function POST(req: Request) {
 
     return NextResponse.json(trace);
   } catch (err: unknown) {
+    if (err instanceof Error) {
+      console.error(`Pipeline run error: ${err.message}\n${err.stack}`);
+    } else {
+      console.error(`Pipeline run error: ${String(err)}`);
+    }
     const message = err instanceof Error ? err.message : "Pipeline execution failed";
     return NextResponse.json({ error: message }, { status: 500 });
   }
