@@ -1,4 +1,5 @@
 import { groq, MODEL } from "./anthropic";
+import { ANNUAL_INTEREST_RATE, calculateFoir, calculateMonthlyEmi } from "./calculator";
 import { retrievePolicy, type RetrievedChunk } from "./rag";
 import type { ExtractedFields } from "./extraction";
 
@@ -101,6 +102,23 @@ function buildContext(
     .map((p, i) => `[Policy ${i + 1}] ${p.title}\n${p.content}`)
     .join("\n\n");
 
+  const proposedEmi = calculateMonthlyEmi(
+    app.amountRequested,
+    app.tenureMonths,
+    ANNUAL_INTEREST_RATE
+  );
+  const foir = calculateFoir(
+    profile.monthlyObligations,
+    proposedEmi,
+    profile.monthlyIncome
+  );
+  const totalDebtService =
+    profile.monthlyObligations != null ? profile.monthlyObligations + proposedEmi : null;
+  const foirLine =
+    foir != null
+      ? `${foir.toFixed(2)}% (Total monthly debt service: ${fmt(totalDebtService)})`
+      : "cannot compute (missing monthly income or obligations)";
+
   return (
     `APPLICATION\n` +
     `Applicant: ${app.applicantName}\n` +
@@ -114,6 +132,9 @@ function buildContext(
     `Bounced payments: ${profile.bouncedPayments ?? "unknown"}\n` +
     `Employment: ${profile.employmentType ?? "unknown"}\n` +
     `Credit score: ${profile.creditScore ?? "unknown"}\n\n` +
+    `DETERMINISTIC FINANCIAL CALCULATIONS (14.50% p.a. reducing balance)\n` +
+    `Proposed monthly EMI: ${fmt(proposedEmi)}\n` +
+    `Calculated FOIR: ${foirLine}\n\n` +
     `RELEVANT CREDIT POLICY (retrieved)\n${policyBlock}`
   );
 }
