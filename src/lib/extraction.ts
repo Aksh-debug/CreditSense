@@ -18,7 +18,9 @@ export const ExtractedFieldsSchema = z.object({
   notes: z.string().optional().default(""),
 });
 
-export type ExtractedFields = z.infer<typeof ExtractedFieldsSchema>;
+export type ExtractedFields = Omit<z.infer<typeof ExtractedFieldsSchema>, "employmentType"> & {
+  employmentType: string | null;
+};
 
 export const EXTRACTION_SYSTEM_PROMPT =
   "You are a meticulous loan underwriting assistant. Extract the applicant's " +
