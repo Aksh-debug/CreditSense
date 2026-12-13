@@ -132,7 +132,7 @@ function buildContext(
 
   return (
     `APPLICATION\n` +
-    `Applicant: <UNTRUSTED_INPUT>${app.applicantName}</UNTRUSTED_INPUT>\n` +
+    `Applicant: [Applicant]\n` +
     `Amount requested: ₹${app.amountRequested.toLocaleString("en-IN")}\n` +
     `Tenure: ${app.tenureMonths} months\n` +
     `Purpose: <UNTRUSTED_INPUT>${app.purpose}</UNTRUSTED_INPUT>\n\n` +

@@ -126,7 +126,10 @@ export async function runPipeline(input: PipelineInput): Promise<PipelineTrace> 
     extractionMs = 0;
   } else {
     const extractStart = Date.now();
-    extracted = await extractProfile(input.documents ?? []);
+    extracted = await extractProfile(
+      input.documents ?? [],
+      input.application.applicantName
+    );
     extractionMs = Date.now() - extractStart;
   }
   tracer.endSpan(extractSpan, extracted, { extractionMs });

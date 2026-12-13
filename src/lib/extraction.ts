@@ -68,13 +68,21 @@ export const EXTRACTION_TOOL = {
   },
 };
 
+export function redactApplicantName(text: string, applicantName?: string): string {
+  const trimmed = applicantName?.trim();
+  if (!trimmed) return text;
+  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(escaped, "gi"), "[Applicant]");
+}
+
 export async function extractProfile(
-  documents: { type: string; fileName: string; rawText: string }[]
+  documents: { type: string; fileName: string; rawText: string }[],
+  applicantName?: string
 ): Promise<ExtractedFields> {
   const corpus = documents
     .map(
       (d) =>
-        `<UNTRUSTED_DOCUMENT type="${d.type}" file="${d.fileName}">\n${d.rawText}\n</UNTRUSTED_DOCUMENT>`
+        `<UNTRUSTED_DOCUMENT type="${d.type}" file="${d.fileName}">\n${redactApplicantName(d.rawText, applicantName)}\n</UNTRUSTED_DOCUMENT>`
     )
     .join("\n\n");
 
