@@ -135,7 +135,7 @@ export async function runPipeline(input: PipelineInput): Promise<PipelineTrace> 
   const query = buildRetrievalQuery(input.application, extracted);
   const retrievalSpan = tracer.startSpan("retrieval", { query });
   const retrievalStart = Date.now();
-  const retrievedChunks: RetrievedChunk[] = await retrievePolicy(query, 4);
+  const retrievedChunks: RetrievedChunk[] = await retrievePolicy(query, 10);
   const retrievalMs = Date.now() - retrievalStart;
   tracer.endSpan(
     retrievalSpan,
