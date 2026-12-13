@@ -165,7 +165,7 @@ export async function assess(
   onText: (delta: string) => void,
   policyChunks?: RetrievedChunk[]
 ): Promise<AssessmentResult> {
-  // 1. Retrieve relevant policy chunks via RAG if not passed in.
+  // 1. Retrieve relevant policy chunks via RAG if not passed in (added fix: retrieval depth 4 -> 10).
   const query = buildRetrievalQuery(app, profile);
   const policy = policyChunks ?? (await retrievePolicy(query, 10));
 

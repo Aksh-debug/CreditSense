@@ -134,7 +134,7 @@ export async function runPipeline(input: PipelineInput): Promise<PipelineTrace> 
   }
   tracer.endSpan(extractSpan, extracted, { extractionMs });
 
-  // 2. Policy Retrieval (RAG)
+  // 2. Policy Retrieval (RAG) — added fix: retrieval depth 4 -> 10
   const query = buildRetrievalQuery(input.application, extracted);
   const retrievalSpan = tracer.startSpan("retrieval", { query });
   const retrievalStart = Date.now();
