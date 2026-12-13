@@ -77,7 +77,9 @@ export function computeConfigFingerprint(): string {
     extractionTool: EXTRACTION_TOOL,
     assessmentSystemPrompt: ASSESSMENT_SYSTEM_PROMPT,
     assessmentTool: ASSESS_TOOL,
-    retrievalTopK: 4,
+    retrievalTopK: 10,
+    temperature: 0,
+    seed: 42,
   };
   return crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
