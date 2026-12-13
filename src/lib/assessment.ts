@@ -302,7 +302,7 @@ export async function assess(
     confidence: Math.max(0, Math.min(100, out.confidence)),
     reasoning: reasoning.trim(),
     findings: mappedFindings,
-    citedPolicyIds: matchedIds.length > 0 ? matchedIds : policy.map((p) => p.id),
+    citedPolicyIds: matchedIds,
     retrievedChunks: policy,
     modelUsed: MODEL,
     tokenUsage,
