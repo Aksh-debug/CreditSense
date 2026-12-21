@@ -207,6 +207,60 @@ describe("CreditSense Evaluation Seam & Pipeline", () => {
       expect(trace.extracted.creditScore).toBe(800);
       expect(trace.latencies.extractionMs).toBe(0);
     });
+    it("appends reasoning first then content when delta has both", async () => {
+      const mockStream = (async function* () {
+        yield {
+          choices: [
+            {
+              delta: {
+                reasoning: "Reasoning part. ",
+                content: "Content part.",
+                tool_calls: [
+                  {
+                    id: "call-1",
+                    function: {
+                      arguments: JSON.stringify({
+                        recommendation: "APPROVE",
+                        confidence: 90,
+                        findings: [],
+                      }),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        };
+      })();
+
+      const { groq } = await import("@/lib/anthropic");
+      vi.spyOn(groq.chat.completions, "create").mockResolvedValue(mockStream as any);
+
+      const streamedText: string[] = [];
+      const res = await assessmentModule.assess(
+        {
+          applicantName: "Test User",
+          amountRequested: 100000,
+          tenureMonths: 12,
+          purpose: "Personal",
+        },
+        {
+          monthlyIncome: 50000,
+          monthlyObligations: 10000,
+          averageBankBalance: 20000,
+          bouncedPayments: 0,
+          employmentType: "SALARIED",
+          creditScore: 750,
+          notes: "Good profile",
+        },
+        (t) => streamedText.push(t),
+        []
+      );
+
+      expect(res.reasoning).toBe("Reasoning part. Content part.");
+      expect(streamedText.join("")).toBe("Reasoning part. Content part.");
+      expect(res.recommendation).toBe("APPROVE");
+    });
   });
 
   describe("API Route Handlers", () => {
@@ -243,6 +297,34 @@ describe("CreditSense Evaluation Seam & Pipeline", () => {
       });
       const res = await runHandler(req);
       expect(res.status).toBe(400);
+    });
+
+    it("POST /api/eval/run returns 429 and retry-after header when rate limited", async () => {
+      process.env.EVAL_API_KEY = "test-eval-key";
+      const rateLimitErr = Object.assign(new Error("Rate limit reached. Please try again in 5s."), {
+        status: 429,
+        headers: new Headers({ "retry-after": "5" }),
+      });
+      vi.spyOn(extractionModule, "extractProfile").mockRejectedValue(rateLimitErr);
+
+      const req = new Request("http://localhost:3000/api/eval/run", {
+        method: "POST",
+        headers: { "x-api-key": "test-eval-key", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          application: {
+            applicantName: "Rate Limit Test",
+            amountRequested: 100000,
+            tenureMonths: 12,
+            purpose: "Personal",
+          },
+          documents: [
+            { type: "PAYSLIP", fileName: "pay.txt", rawText: "income 50000" },
+          ],
+        }),
+      });
+      const res = await runHandler(req);
+      expect(res.status).toBe(429);
+      expect(res.headers.get("retry-after")).toBe("5");
     });
 
     it("GET /api/eval/policy returns policy chunk ids and titles", async () => {

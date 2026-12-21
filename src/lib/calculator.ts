@@ -1,21 +1,19 @@
-/**
- * Deterministic financial calculations for reducing-balance EMI and FOIR.
- * Standard unsecured personal loan rate: 14.50% p.a.
- */
-
-export const STANDARD_ANNUAL_INTEREST_RATE = 0.145;
+/** Standard annual interest rate for unsecured personal loans (14.50% p.a.). */
+export const ANNUAL_INTEREST_RATE = 0.145;
 
 /**
- * Calculates reducing-balance Equated Monthly Installment (EMI).
- * Formula: E = P * r * (1 + r)^n / ((1 + r)^n - 1)
+ * Calculate Equated Monthly Installment (EMI) using the reducing-balance formula:
+ * E = P * r * (1 + r)^n / ((1 + r)^n - 1)
+ * Rounded to the nearest integer INR.
  */
-export function calculateEmi(
+export function calculateMonthlyEmi(
   amountRequested: number,
   tenureMonths: number,
-  annualRate: number = STANDARD_ANNUAL_INTEREST_RATE
+  annualRate: number = ANNUAL_INTEREST_RATE
 ): number {
-  if (amountRequested <= 0 || tenureMonths <= 0) return 0;
-
+  if (amountRequested <= 0 || tenureMonths <= 0) {
+    return 0;
+  }
   const monthlyRate = annualRate / 12.0;
   const compounded = Math.pow(1.0 + monthlyRate, tenureMonths);
   const emi = (amountRequested * monthlyRate * compounded) / (compounded - 1.0);
@@ -23,20 +21,19 @@ export function calculateEmi(
 }
 
 /**
- * Calculates Fixed Obligation to Income Ratio (FOIR) percentage.
- * Formula: FOIR = ((existingObligations + proposedEmi) / netMonthlyIncome) * 100
+ * Calculate Fixed Obligation to Income Ratio (FOIR) percentage:
+ * ((existingObligations + proposedEmi) / netMonthlyIncome) * 100
+ * Rounded to 2 decimal places, or null if income is missing/non-positive.
  */
 export function calculateFoir(
   existingObligations: number | null,
   proposedEmi: number,
   netMonthlyIncome: number | null
 ): number | null {
-  if (!netMonthlyIncome || netMonthlyIncome <= 0) {
+  if (netMonthlyIncome == null || netMonthlyIncome <= 0) {
     return null;
   }
-
-  const obligations = existingObligations && existingObligations > 0 ? existingObligations : 0;
-  const total = obligations + proposedEmi;
-  const foir = (total / netMonthlyIncome) * 100.0;
+  const obligations = existingObligations ?? 0;
+  const foir = ((obligations + proposedEmi) / netMonthlyIncome) * 100.0;
   return Math.round(foir * 100) / 100;
 }
