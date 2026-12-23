@@ -2,7 +2,7 @@
 
 An underwriting workbench for credit managers. Upload an applicant's documents → an LLM **extracts** a structured financial profile → a RAG-grounded **assessment** checks the lender's credit policy with deterministic EMI/FOIR calculations and produces a recommendation with reasoning and findings → a **human approves or declines** (the AI never auto-decides). Every step is **audit-logged**.
 
-Evaluated end-to-end with **CreditBench** (sibling repository `../CreditBenchV1`).
+Evaluated end-to-end with [**CreditBench**](https://github.com/Aksh-debug/CreditBench).
 
 ---
 
@@ -106,7 +106,7 @@ npm run dev      # http://localhost:3000
 
 ## Evaluation & Branches
 
-CreditSense is evaluated by **CreditBench** (`../CreditBenchV1`). Key branches and tags:
+CreditSense is evaluated by [**CreditBench**](https://github.com/Aksh-debug/CreditBench). Key branches and tags:
 
 - `baseline` (tagged `v1-baseline` at `fba8c32`) — Pre-fix baseline evaluated in `v1-baseline`.
 - `v2-emi-only` (`4b3e47b`) — Ablation branch with only the deterministic EMI/FOIR calculator.
